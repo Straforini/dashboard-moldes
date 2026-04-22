@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard de Moldes - ASTRA S/A</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=20260417-1542">
+</head>
+<body>
+  <div class="page-shell">
+    <div class="layout-grid">
+      <aside class="sidebar">
+        <p class="eyebrow">Navegação</p>
+        <button class="nav-button active" data-view="dashboard">Dashboard</button>
+        <button class="nav-button" data-view="moldes">Moldes</button>
+      </aside>
+
+      <main class="main-content">
+        <header class="hero">
+          <div>
+            <p class="eyebrow">ASTRA S/A</p>
+            <h1>Dashboard de moldes</h1>
+            <p class="hero-copy">Moldes novos + melhorias com leitura automatizada da planilha. Clique em um molde para ver o detalhamento.</p>
+          </div>
+
+          <div class="hero-actions">
+            <label class="import-button" for="csvFile">Importar planilha</label>
+            <input id="csvFile" type="file" accept=".csv">
+          </div>
+        </header>
+
+        <section class="view-section active" id="dashboardView">
+          <section class="kpi-grid" id="kpiGrid"></section>
+
+          <section class="content-grid">
+            <article class="panel moldes-panel">
+              <div class="panel-heading">
+                <span>Moldes com maior retorno</span>
+                <strong>Top 5 mensal</strong>
+              </div>
+
+              <div id="moldesList" class="moldes-list"></div>
+
+              <div class="share-block">
+                <div class="share-header">
+                  <span>Participação no ganho mensal total</span>
+                </div>
+                <div id="shareBars" class="share-bars"></div>
+              </div>
+            </article>
+
+            <article class="panel details-panel">
+              <div class="panel-heading">
+                <span>Retorno vs investimento</span>
+                <strong>Consolidado</strong>
+              </div>
+
+              <div id="detailsSummary" class="details-summary"></div>
+
+              <div class="payback-box" id="paybackBox"></div>
+
+              <div class="selected-molde" id="selectedMolde"></div>
+            </article>
+          </section>
+        </section>
+
+        <section class="view-section" id="moldesView">
+          <section class="moldes-page-grid">
+            <article class="panel">
+              <div class="panel-heading">
+                <span>Selecionar molde</span>
+                <strong>Troca dinâmica</strong>
+              </div>
+              <div class="filter-stack">
+                <label class="filter-label" for="moldeSelect">Escolha o molde</label>
+                <select id="moldeSelect" class="molde-select"></select>
+                <label class="filter-label" for="tipoSelect">Filtrar por tipo</label>
+                <select id="tipoSelect" class="molde-select">
+                  <option value="todos">Todos</option>
+                  <option value="novo">Molde novo</option>
+                  <option value="melhoria">Melhoria</option>
+                </select>
+              </div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-heading">
+                <span>Detalhes do molde</span>
+                <strong>Informações individuais</strong>
+              </div>
+              <div id="moldesDetailView" class="moldes-detail-view"></div>
+            </article>
+          </section>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="script.js?v=20260422-1104"></script>
+</body>
+</html>
