@@ -11,6 +11,8 @@ const state = {
   moldes: [],
   selectedId: null,
   tipoFilter: "todos",
+  dateStart: "",
+  dateEnd: "",
 };
 
 const csvInput = document.getElementById("csvFile");
@@ -23,6 +25,9 @@ const selectedMolde = document.getElementById("selectedMolde");
 const moldesDetailView = document.getElementById("moldesDetailView");
 const moldeSelect = document.getElementById("moldeSelect");
 const tipoSelect = document.getElementById("tipoSelect");
+const dateStart = document.getElementById("dateStart");
+const dateEnd = document.getElementById("dateEnd");
+const clearDateFilter = document.getElementById("clearDateFilter");
 const navButtons = document.querySelectorAll(".nav-button");
 const dashboardView = document.getElementById("dashboardView");
 const moldesView = document.getElementById("moldesView");
@@ -33,8 +38,7 @@ csvInput.addEventListener("change", async (event) => {
 
   const text = await file.text();
   state.moldes = parseCsv(text);
-  state.selectedId = state.moldes[0]?.id ?? null;
-  render();
+  syncSelectionAfterFilters();
 });
 
 navButtons.forEach((button) => {
@@ -53,17 +57,38 @@ moldeSelect.addEventListener("change", (event) => {
 
 tipoSelect.addEventListener("change", (event) => {
   state.tipoFilter = event.target.value;
-  const filtered = getFilteredMoldes();
-  state.selectedId = filtered[0]?.id ?? null;
-  render();
+  syncSelectionAfterFilters();
 });
+
+if (dateStart) {
+  dateStart.addEventListener("change", (event) => {
+    state.dateStart = event.target.value;
+    syncSelectionAfterFilters();
+  });
+}
+
+if (dateEnd) {
+  dateEnd.addEventListener("change", (event) => {
+    state.dateEnd = event.target.value;
+    syncSelectionAfterFilters();
+  });
+}
+
+if (clearDateFilter) {
+  clearDateFilter.addEventListener("click", () => {
+    state.dateStart = "";
+    state.dateEnd = "";
+    if (dateStart) dateStart.value = "";
+    if (dateEnd) dateEnd.value = "";
+    syncSelectionAfterFilters();
+  });
+}
 
 loadDefaultData();
 
 async function loadDefaultData() {
   try {
     let text = "";
-    let source = "";
 
     try {
       const googleResponse = await fetch(GOOGLE_SHEETS_CSV_URL, { cache: "no-store" });
@@ -71,25 +96,13 @@ async function loadDefaultData() {
         throw new Error(`Falha Google Sheets: ${googleResponse.status}`);
       }
       text = await googleResponse.text();
-      source = "google";
     } catch (googleError) {
       const localResponse = await fetch("./indicadores-moldes.csv", { cache: "no-store" });
       text = await localResponse.text();
-      source = "local";
     }
 
     state.moldes = parseCsv(text);
-    state.selectedId = state.moldes[0]?.id ?? null;
-    render();
-
-    if (source === "local") {
-      detailsSummary.innerHTML = `
-        ${summaryRow("Fonte dos dados", "CSV local")}
-        ${summaryRow("Status", "Google bloqueado neste modo")}
-        ${summaryRow("Dica", "Quando publicar o site online, o Google tende a funcionar")}
-        ${summaryRow("Moldes carregados", NUMBER.format(state.moldes.length), true)}
-      `;
-    }
+    syncSelectionAfterFilters();
   } catch (error) {
     kpiGrid.innerHTML = `<div class="kpi-card"><h2>Sem dados carregados</h2><p class="kpi-note">Nem a planilha publicada nem o CSV local puderam ser lidos. Use o botao "Importar planilha".</p></div>`;
   }
@@ -99,7 +112,8 @@ function parseCsv(text) {
   const rows = text
     .trim()
     .split(/\r?\n/)
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((row) => row.replace(/[;,]/g, "").trim() !== "");
 
   if (rows.length < 2) return [];
 
@@ -126,12 +140,13 @@ function parseRows(rows) {
     const ganhoManutencaoMes = toNumber(findValue(row, ["ganho_em_manutencao_com_moldes_novos"]));
     const horasMoldeNovo = toNumber(findValue(row, ["horas_maquina_novo", "horas_em_maquina_molde_novo"]) || findValueByParts(row, ["horas", "novo"]));
     const horasMoldeAtual = toNumber(findValue(row, ["horas_maquina_atual", "horas_em_maquina_molde_atual"]) || findValueByParts(row, ["horas", "atual"]));
-    const pecasHoraNovo = toNumber(findValue(row, ["pecas_hora_novo", "pecas_boas_phora_95_alteracao_molde_novo"]) || findValueByParts(row, ["hora", "novo"]));
-    const pecasHoraAtual = toNumber(findValue(row, ["pecas_hora_atual", "pecas_boas_phora_molde_atual"]) || findValueByParts(row, ["hora", "atual"]));
+    const pecasHoraNovo = toNumber(findValue(row, ["pecas_hora_novo"]) || findValueByParts(row, ["hora", "novo"]));
+    const pecasHoraAtual = toNumber(findValue(row, ["pecas_hora_atual"]) || findValueByParts(row, ["hora", "atual"]));
 
     return {
       id: String(index + 1).padStart(2, "0"),
       nome: findValue(row, ["moldes"]) || `Molde ${index + 1}`,
+      data: parseDateValue(findValue(row, ["data"])),
       tipo,
       status: tipo,
       investimento,
@@ -205,6 +220,24 @@ function findValueByParts(row, parts) {
   return "";
 }
 
+function parseDateValue(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+
+  const br = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+
+  return null;
+}
+
+function formatDatePt(value) {
+  if (!value) return "Sem data";
+  const [year, month, day] = value.split("-");
+  return `${day}/${month}/${year}`;
+}
+
 function buildDescription({
   horasMoldeNovo,
   horasMoldeAtual,
@@ -226,31 +259,30 @@ function toNumber(value) {
 function render() {
   if (!state.moldes.length) return;
 
+  const dashboardMoldes = getDashboardMoldes();
   const filteredMoldes = getFilteredMoldes();
-  if (!filteredMoldes.length) {
+
+  if (!dashboardMoldes.length) {
+    kpiGrid.innerHTML = `<div class="kpi-card"><h2>Sem dados no período</h2><p class="kpi-note">Ajuste a data inicial e final.</p></div>`;
+    moldesList.innerHTML = "";
+    shareBars.innerHTML = "";
+    detailsSummary.innerHTML = "";
+    paybackBox.innerHTML = "";
+    selectedMolde.innerHTML = "";
+    moldesDetailView.innerHTML = `<div class="detail-card"><span>Nenhum molde encontrado</span><strong>Altere o período</strong></div>`;
     moldeSelect.innerHTML = "";
-    moldesDetailView.innerHTML = `
-      <div class="detail-card">
-        <span>Nenhum molde encontrado</span>
-        <strong>Altere o filtro de tipo</strong>
-      </div>
-    `;
     return;
   }
 
-  const totalMensal = sumBy("ganhoMensal");
-  const totalAnual = sumBy("ganhoAnual");
-  const totalInvestido = sumBy("investimento");
-  const paybackMedio = averageBy("payback");
-  const totalCapacidade = sumBy("ganhoCapacidade");
-  const selected = filteredMoldes.find((item) => item.id === state.selectedId) ?? filteredMoldes[0];
-  const topMoldes = [...state.moldes].sort((a, b) => b.ganhoMensal - a.ganhoMensal).slice(0, 5);
+  const selected = filteredMoldes.find((item) => item.id === state.selectedId) ?? filteredMoldes[0] ?? dashboardMoldes[0];
+  const topMoldes = [...dashboardMoldes].sort((a, b) => b.ganhoMensal - a.ganhoMensal).slice(0, 5);
 
   renderKpis({
-    totalMensal,
-    totalAnual,
-    totalInvestido,
-    totalCapacidade,
+    totalMensal: sumBy("ganhoMensal", dashboardMoldes),
+    totalAnual: sumBy("ganhoAnual", dashboardMoldes),
+    totalInvestido: sumBy("investimento", dashboardMoldes),
+    totalCapacidade: sumBy("ganhoCapacidade", dashboardMoldes),
+    totalMoldes: dashboardMoldes.length,
   });
 
   moldesList.innerHTML = topMoldes.map((item) => {
@@ -282,6 +314,7 @@ function render() {
   });
 
   shareBars.innerHTML = topMoldes.map((item) => {
+    const totalMensal = sumBy("ganhoMensal", dashboardMoldes);
     const percent = totalMensal > 0 ? (item.ganhoMensal / totalMensal) * 100 : 0;
     const tipoClass = normalizeTipo(item.tipo);
 
@@ -297,22 +330,26 @@ function render() {
   }).join("");
 
   detailsSummary.innerHTML = `
-    ${summaryRow("Total investido", CURRENCY.format(totalInvestido))}
-    ${summaryRow("Ganho anual combinado", CURRENCY.format(totalAnual), true)}
-    ${summaryRow("Ganho em capacidade", `${NUMBER.format(totalCapacidade)} pecas`)}
-    ${summaryRow("Payback medio", `${NUMBER.format(Math.round(paybackMedio || 0))} meses`)}
+    ${summaryRow("Total investido", CURRENCY.format(sumBy("investimento", dashboardMoldes)))}
+    ${summaryRow("Ganho anual combinado", CURRENCY.format(sumBy("ganhoAnual", dashboardMoldes)), true)}
+    ${summaryRow("Ganho em capacidade", `${NUMBER.format(sumBy("ganhoCapacidade", dashboardMoldes))} pecas`)}
+    ${summaryRow("Payback medio", `${NUMBER.format(Math.round(averageBy("payback", dashboardMoldes) || 0))} meses`)}
   `;
 
   paybackBox.innerHTML = `
     <p class="payback-title">Ganho consolidado mensal</p>
-    <p class="payback-value">${CURRENCY.format(totalMensal)}/mes</p>
-    <p class="payback-note">somando produtividade e manutencao dos moldes informados</p>
+    <p class="payback-value">${CURRENCY.format(sumBy("ganhoMensal", dashboardMoldes))}/mes</p>
+    <p class="payback-note">somando produtividade e manutencao no periodo filtrado</p>
   `;
 
   selectedMolde.innerHTML = `
     <h3>${selected.nome}</h3>
     <p>${selected.descricao}</p>
     <div class="selected-meta">
+      <div>
+        <span>Data</span>
+        <strong>${formatDatePt(selected.data)}</strong>
+      </div>
       <div>
         <span>Investimento</span>
         <strong>${CURRENCY.format(selected.investimento)}</strong>
@@ -321,16 +358,15 @@ function render() {
         <span>Ganho em 12 meses</span>
         <strong>${CURRENCY.format(selected.ganhoAnual)}</strong>
       </div>
-      <div>
-        <span>Payback</span>
-        <strong>${NUMBER.format(selected.payback)} meses</strong>
-      </div>
     </div>
   `;
 
   tipoSelect.value = state.tipoFilter;
+  if (dateStart) dateStart.value = state.dateStart;
+  if (dateEnd) dateEnd.value = state.dateEnd;
+
   moldeSelect.innerHTML = filteredMoldes.map((item) => `
-    <option value="${item.id}" ${item.id === selected.id ? "selected" : ""}>${item.nome}</option>
+    <option value="${item.id}" ${item.id === selected.id ? "selected" : ""}>${item.nome} - ${formatDatePt(item.data)}</option>
   `).join("");
 
   moldesDetailView.innerHTML = `
@@ -345,7 +381,7 @@ function render() {
           <strong>${CURRENCY.format(selected.ganhoMensal)}</strong>
         </div>
       </div>
-      <p>${selected.descricao}</p>
+      <p>${selected.descricao} Data: ${formatDatePt(selected.data)}.</p>
     </div>
     <div class="spotlight-grid">
       <div class="spotlight-card">
@@ -384,12 +420,12 @@ function render() {
   `;
 }
 
-function renderKpis({ totalMensal, totalAnual, totalInvestido, totalCapacidade }) {
+function renderKpis({ totalMensal, totalAnual, totalInvestido, totalCapacidade, totalMoldes }) {
   kpiGrid.innerHTML = `
     <div class="kpi-card highlight">
       <h2>Ganho mensal total</h2>
       <p class="kpi-value">${CURRENCY.format(totalMensal)}</p>
-      <p class="kpi-note">${NUMBER.format(state.moldes.length)} moldes na analise</p>
+      <p class="kpi-note">${NUMBER.format(totalMoldes)} moldes no periodo</p>
     </div>
     <div class="kpi-card highlight">
       <h2>Ganho anual total</h2>
@@ -422,12 +458,18 @@ function normalizeTipo(tipo) {
   return String(tipo).toLowerCase().includes("melhoria") ? "melhoria" : "novo";
 }
 
-function getFilteredMoldes() {
-  if (state.tipoFilter === "todos") {
-    return state.moldes;
-  }
+function getDashboardMoldes() {
+  return state.moldes.filter((item) => {
+    const startOk = !state.dateStart || (item.data && item.data >= state.dateStart);
+    const endOk = !state.dateEnd || (item.data && item.data <= state.dateEnd);
+    return startOk && endOk;
+  });
+}
 
-  return state.moldes.filter((item) => normalizeTipo(item.tipo) === state.tipoFilter);
+function getFilteredMoldes() {
+  return getDashboardMoldes().filter((item) =>
+    state.tipoFilter === "todos" ? true : normalizeTipo(item.tipo) === state.tipoFilter
+  );
 }
 
 function computePercentGain(base, current) {
@@ -472,11 +514,17 @@ function stackedRow(label, value, total, tone) {
   `;
 }
 
-function sumBy(field) {
-  return state.moldes.reduce((total, item) => total + (item[field] || 0), 0);
+function sumBy(field, list = state.moldes) {
+  return list.reduce((total, item) => total + (item[field] || 0), 0);
 }
 
-function averageBy(field) {
-  if (!state.moldes.length) return 0;
-  return sumBy(field) / state.moldes.length;
+function averageBy(field, list = state.moldes) {
+  if (!list.length) return 0;
+  return sumBy(field, list) / list.length;
+}
+
+function syncSelectionAfterFilters() {
+  const filtered = getFilteredMoldes();
+  state.selectedId = filtered[0]?.id ?? null;
+  render();
 }

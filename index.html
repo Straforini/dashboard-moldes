@@ -32,6 +32,26 @@
           </div>
         </header>
 
+        <section class="panel global-filters">
+          <div class="panel-heading">
+            <span>Filtro por período</span>
+            <strong>Resultado por data</strong>
+          </div>
+          <div class="global-filter-grid">
+            <div>
+              <label class="filter-label" for="dateStart">Data inicial</label>
+              <input id="dateStart" class="molde-select date-input" type="date">
+            </div>
+            <div>
+              <label class="filter-label" for="dateEnd">Data final</label>
+              <input id="dateEnd" class="molde-select date-input" type="date">
+            </div>
+            <div class="filter-action-wrap">
+              <button id="clearDateFilter" class="secondary-button" type="button">Limpar período</button>
+            </div>
+          </div>
+        </section>
+
         <section class="view-section active" id="dashboardView">
           <section class="kpi-grid" id="kpiGrid"></section>
 
@@ -99,6 +119,6 @@
     </div>
   </div>
 
-  <script src="script.js?v=20260422-1104"></script>
+  <script src="script.js?v=20260422-1210"></script>
 </body>
 </html>
