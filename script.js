@@ -117,14 +117,56 @@ function parseCsv(text) {
 
   if (rows.length < 2) return [];
 
-  const delimiter = rows[0].includes(";") ? ";" : ",";
-  const headers = rows[0].split(delimiter).map((header) => header.trim());
+  const delimiter = detectDelimiter(rows[0]);
+  const headers = parseDelimitedLine(rows[0], delimiter).map((header) => cleanCell(header));
   const dataRows = rows.slice(1).map((row) => {
-    const values = row.split(delimiter).map((value) => value.trim());
+    const values = parseDelimitedLine(row, delimiter).map((value) => cleanCell(value));
     return Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""]));
   });
 
   return parseRows(dataRows);
+}
+
+function detectDelimiter(headerRow) {
+  const semicolonCount = (headerRow.match(/;/g) || []).length;
+  const commaCount = (headerRow.match(/,/g) || []).length;
+  return semicolonCount >= commaCount ? ";" : ",";
+}
+
+function parseDelimitedLine(line, delimiter) {
+  const values = [];
+  let current = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+    const next = line[i + 1];
+
+    if (char === '"') {
+      if (inQuotes && next === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+      continue;
+    }
+
+    if (char === delimiter && !inQuotes) {
+      values.push(current);
+      current = "";
+      continue;
+    }
+
+    current += char;
+  }
+
+  values.push(current);
+  return values;
+}
+
+function cleanCell(value) {
+  return String(value ?? "").trim().replace(/^"|"$/g, "");
 }
 
 function parseRows(rows) {
